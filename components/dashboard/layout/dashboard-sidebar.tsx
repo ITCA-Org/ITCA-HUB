@@ -175,6 +175,7 @@ const Sidebar = ({ open, setOpen, role }: DashboardSidebarProps) => {
                 'Semester Dues',
                 'Dues Scanner',
                 'Ticket Scanner',
+                'Nationwide Tour',
                 'Shop Products',
                 'Shop Orders',
                 'Shop Scanner',
