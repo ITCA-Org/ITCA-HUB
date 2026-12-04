@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { Check, ExternalLink, LoaderCircle, RefreshCw, Save, Settings2, TicketCheck, X } from 'lucide-react';
+import { Check, ExternalLink, LoaderCircle, RefreshCw, Save, Search, Settings2, TicketCheck, UsersRound, X } from 'lucide-react';
 import { toast } from 'sonner';
 import DashboardLayout from '@/components/dashboard/layout/dashboard-layout';
 import DashboardPageHeader from '@/components/dashboard/layout/dashboard-page-header';
@@ -17,41 +17,147 @@ type TourEvent = {
 type Receipt = {
   _id: string; buyerName: string; buyerEmail: string; matricNumber: string; phone: string;
   amount: number; currency: string; waveReceiptStatus: 'pending' | 'approved' | 'rejected';
-  createdAt: string; previewUrl?: string;
+  createdAt: string; eventId?: string | { _id: string }; previewUrl?: string;
+};
+type Attendee = {
+  _id: string; buyerName: string; buyerEmail: string; matricNumber: string; phone: string;
+  amount: number; paymentMethod: 'modempay' | 'wave'; ticketNumber?: string; ticketIssuedAt?: string;
+  ticketStatus?: 'active' | 'used'; checkedIn: boolean; createdAt: string;
 };
 
 const inputClass = 'min-h-11 w-full rounded-lg border border-[#005080]/20 bg-white px-3 text-sm text-[#12364B] outline-none focus:border-[#005080] focus:ring-2 focus:ring-[#005080]/15';
 const emptyTour: TourEvent = { title: 'ITCA Nationwide Tour', description: '', date: '', time: '', location: '', capacity: 100, status: 'upcoming', ticketingEnabled: true, ticketTiers: [{ type: 'standard', enabled: true, label: 'Nationwide Tour Ticket', price: 0, quantityLimit: null }] };
 
+const PaidAttendeesPanel = ({
+  attendees,
+  filteredAttendees,
+  search,
+  onSearchChange,
+  loading,
+  error,
+}: {
+  attendees: Attendee[];
+  filteredAttendees: Attendee[];
+  search: string;
+  onSearchChange: (value: string) => void;
+  loading: boolean;
+  error: boolean;
+}) => (
+  <section aria-labelledby="paid-attendees-heading">
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h2 id="paid-attendees-heading" className="text-xl font-semibold text-[#005080]">Paid attendees</h2>
+        <p className="mt-1 text-sm text-[#12364B]/65">Confirmed ModemPay and approved Wave ticket purchases.</p>
+      </div>
+      <label className="relative block w-full sm:max-w-sm">
+        <span className="sr-only">Search by name, matric number, phone, email or ticket number</span>
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#12364B]/50" />
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder="Search attendees"
+          className={`${inputClass} pl-9`}
+        />
+      </label>
+    </div>
+
+    {!loading && !error && <p className="mt-5 text-sm text-[#12364B]/65" aria-live="polite">
+      {search.trim() ? `Showing ${filteredAttendees.length} of ${attendees.length} paid attendees` : `${attendees.length} paid ${attendees.length === 1 ? 'attendee' : 'attendees'}`}
+    </p>}
+
+    {loading ? <div className="flex min-h-40 items-center justify-center"><LoaderCircle aria-label="Loading paid attendees" className="h-7 w-7 animate-spin text-[#005080]" /></div>
+      : error ? <p role="alert" className="py-12 text-center text-sm text-[#12364B]/70">Could not load paid attendees. Select Refresh to try again.</p>
+        : filteredAttendees.length === 0 ? <p className="py-12 text-center text-sm text-[#12364B]/65">{attendees.length ? 'No paid attendees match your search.' : 'No paid tickets yet.'}</p>
+        : <ul className="mt-2 divide-y divide-[#005080]/15">
+          {filteredAttendees.map((attendee) => (
+            <li key={attendee._id} className="py-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="break-words font-semibold text-[#12364B]">{attendee.buyerName}</h3>
+                  <p className="mt-1 text-sm text-[#12364B]/65">{attendee.matricNumber || 'No matric number'}</p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="rounded-full bg-[#E7F1F7] px-3 py-1 text-xs font-semibold text-[#005080]">{attendee.paymentMethod === 'wave' ? 'Wave' : 'ModemPay'}</span>
+                  <span className="font-semibold text-[#005080]">D{attendee.amount}</span>
+                </div>
+              </div>
+              <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                <div className="min-w-0"><dt className="text-[#12364B]/55">Email</dt><dd className="mt-0.5 break-all text-[#12364B]">{attendee.buyerEmail || '—'}</dd></div>
+                <div><dt className="text-[#12364B]/55">Phone</dt><dd className="mt-0.5 text-[#12364B]">{attendee.phone || '—'}</dd></div>
+                <div><dt className="text-[#12364B]/55">Ticket number</dt><dd className="mt-0.5 break-all font-medium text-[#12364B]">{attendee.ticketNumber || 'Ticket pending'}</dd></div>
+                <div><dt className="text-[#12364B]/55">Check-in</dt><dd className="mt-0.5 text-[#12364B]">{attendee.checkedIn ? 'Checked in' : 'Not checked in'}</dd></div>
+                <div className="sm:col-span-2"><dt className="text-[#12364B]/55">Ticket issued</dt><dd className="mt-0.5 text-[#12364B]">{attendee.ticketIssuedAt ? new Date(attendee.ticketIssuedAt).toLocaleString() : '—'}</dd></div>
+              </dl>
+            </li>
+          ))}
+        </ul>}
+  </section>
+);
+
 const NationwideTourAdminPage = ({ userData }: { userData: UserAuth }) => {
   const [tour, setTour] = useState<TourEvent>(emptyTour);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [attendees, setAttendees] = useState<Attendee[]>([]);
+  const [attendeeSearch, setAttendeeSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [attendeesLoading, setAttendeesLoading] = useState(false);
+  const [attendeesError, setAttendeesError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [loadingReceiptId, setLoadingReceiptId] = useState('');
-  const [tab, setTab] = useState<'settings' | 'receipts'>('settings');
+  const [tab, setTab] = useState<'settings' | 'attendees' | 'receipts'>('settings');
 
   const loadTour = useCallback(async () => {
     const { data } = await axios.get(`${BASE_URL}/events/nationwide-tour`, { headers: { Authorization: `Bearer ${userData.token}` } });
     if (data.data) {
       const item = data.data as TourEvent;
       const tier = item.ticketTiers?.find((entry) => entry.enabled) || item.ticketTiers?.[0];
-      setTour({ ...item, date: item.date ? new Date(item.date).toISOString().slice(0, 10) : '', time: item.time ? new Date(item.time).toISOString().slice(11, 16) : '', ticketTiers: [{ type: 'standard', enabled: true, label: tier?.label || 'Nationwide Tour Ticket', price: tier?.price || 0, quantityLimit: tier?.quantityLimit ?? null }] });
-    } else setTour(emptyTour);
+      const normalizedTour = { ...item, date: item.date ? new Date(item.date).toISOString().slice(0, 10) : '', time: item.time ? new Date(item.time).toISOString().slice(11, 16) : '', ticketTiers: [{ type: 'standard' as const, enabled: true, label: tier?.label || 'Nationwide Tour Ticket', price: tier?.price || 0, quantityLimit: tier?.quantityLimit ?? null }] };
+      setTour(normalizedTour);
+      return normalizedTour;
+    }
+    setTour(emptyTour);
+    return null;
   }, [userData.token]);
 
-  const loadReceipts = useCallback(async () => {
+  const loadReceipts = useCallback(async (eventId?: string) => {
     const { data } = await axios.get(`${BASE_URL}/tickets/wave-receipts/admin`, { headers: { Authorization: `Bearer ${userData.token}` } });
-    setReceipts(data.data as Receipt[]);
+    const tourReceipts = (data.data as Receipt[]).filter((receipt) => {
+      const receiptEventId = typeof receipt.eventId === 'string' ? receipt.eventId : receipt.eventId?._id;
+      return !!eventId && receiptEventId === eventId;
+    });
+    setReceipts(tourReceipts);
+  }, [userData.token]);
+
+  const loadAttendees = useCallback(async (eventId: string) => {
+    setAttendeesLoading(true);
+    setAttendeesError(false);
+    try {
+      const { data } = await axios.get(`${BASE_URL}/events/${eventId}/sales`, { headers: { Authorization: `Bearer ${userData.token}` } });
+      setAttendees(data.data.orders as Attendee[]);
+    } catch (error) {
+      setAttendeesError(true);
+      throw error;
+    } finally {
+      setAttendeesLoading(false);
+    }
   }, [userData.token]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    try { await Promise.all([loadTour(), loadReceipts()]); }
+    try {
+      const currentTour = await loadTour();
+      if (currentTour?._id) {
+        await Promise.all([loadReceipts(currentTour._id), loadAttendees(currentTour._id)]);
+      } else {
+        setReceipts([]);
+        setAttendees([]);
+      }
+    }
     catch { toast.error('Could not load Nationwide Tour admin data'); }
     finally { setLoading(false); }
-  }, [loadTour, loadReceipts]);
+  }, [loadTour, loadReceipts, loadAttendees]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const loadReceiptImage = async (receiptId: string) => {
@@ -95,18 +201,23 @@ const NationwideTourAdminPage = ({ userData }: { userData: UserAuth }) => {
     try {
       await axios.patch(`${BASE_URL}/tickets/wave-receipts/${id}/review`, { approved }, { headers: { Authorization: `Bearer ${userData.token}` } });
       toast.success(approved ? 'Payment approved and ticket emailed' : 'Receipt rejected');
-      await loadReceipts();
+      await Promise.all([loadReceipts(tour._id), tour._id ? loadAttendees(tour._id) : Promise.resolve()]);
     } catch (error) { toast.error('Could not review receipt', { description: axios.isAxiosError(error) ? error.response?.data?.message || error.message : 'Please retry.' }); }
     finally { setBusyId(''); }
   };
 
   const setField = <K extends keyof TourEvent>(field: K, value: TourEvent[K]) => setTour((current) => ({ ...current, [field]: value }));
   const updateTier = (field: 'label' | 'price' | 'quantityLimit', value: string) => setTour((current) => ({ ...current, ticketTiers: [{ ...current.ticketTiers[0], [field]: field === 'price' || field === 'quantityLimit' ? (value === '' ? 0 : Number(value)) : value }] }));
+  const normalizedSearch = attendeeSearch.trim().toLowerCase();
+  const filteredAttendees = normalizedSearch
+    ? attendees.filter((attendee) => [attendee.buyerName, attendee.matricNumber, attendee.buyerEmail, attendee.phone, attendee.ticketNumber].some((value) => value?.toLowerCase().includes(normalizedSearch)))
+    : attendees;
 
   return <DashboardLayout token={userData.token}>
     <DashboardPageHeader title="Nationwide Tour" description="Manage tour details, ticket sales and Wave payment confirmations from one place." actions={<button onClick={() => void refresh()} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#005080]/20 px-4 text-sm font-semibold text-[#005080]"><RefreshCw className="h-4 w-4" />Refresh</button>} />
     <div className="mb-6 flex gap-2 border-b border-[#005080]/15">
       <button onClick={() => setTab('settings')} className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${tab === 'settings' ? 'border-[#005080] text-[#005080]' : 'border-transparent text-[#12364B]/60'}`}><Settings2 className="h-4 w-4" />Tour settings</button>
+      <button onClick={() => setTab('attendees')} className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${tab === 'attendees' ? 'border-[#005080] text-[#005080]' : 'border-transparent text-[#12364B]/60'}`}><UsersRound className="h-4 w-4" />Paid attendees <span className="rounded-full bg-[#E7F1F7] px-2 py-0.5 text-xs">{attendees.length}</span></button>
       <button onClick={() => setTab('receipts')} className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-4 text-sm font-semibold ${tab === 'receipts' ? 'border-[#005080] text-[#005080]' : 'border-transparent text-[#12364B]/60'}`}><TicketCheck className="h-4 w-4" />Wave receipts <span className="rounded-full bg-[#E7F1F7] px-2 py-0.5 text-xs">{receipts.filter((item) => item.waveReceiptStatus === 'pending').length}</span></button>
     </div>
     {loading ? <div className="flex min-h-64 justify-center pt-16"><LoaderCircle className="h-8 w-8 animate-spin text-[#005080]" /></div> : tab === 'settings' ? <form onSubmit={save} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -118,7 +229,7 @@ const NationwideTourAdminPage = ({ userData }: { userData: UserAuth }) => {
         {tour.imageUrl && <img src={tour.imageUrl} alt="Current Nationwide Tour banner" className="max-h-60 w-full rounded-xl bg-[#F2F7FA] object-cover" />}
       </section>
       <section className="h-fit space-y-5 rounded-2xl border border-[#005080]/15 bg-white p-5 sm:p-7"><div><h2 className="text-xl font-semibold text-[#005080]">Ticket sales</h2><p className="mt-1 text-sm text-[#12364B]/60">ModemPay and Wave use the same ticket price.</p></div><label className="block text-sm font-semibold text-[#12364B]">Ticket label<input className={`${inputClass} mt-2`} required value={tour.ticketTiers[0]?.label || ''} onChange={(e) => updateTier('label', e.target.value)} /></label><label className="block text-sm font-semibold text-[#12364B]">Price (GMD)<input className={`${inputClass} mt-2`} required min="1" step="1" type="number" value={tour.ticketTiers[0]?.price || ''} onChange={(e) => updateTier('price', e.target.value)} /></label><label className="block text-sm font-semibold text-[#12364B]">Capacity<input className={`${inputClass} mt-2`} required min="1" max="10000" type="number" value={tour.capacity} onChange={(e) => setField('capacity', Number(e.target.value))} /></label><label className="block text-sm font-semibold text-[#12364B]">Sales status<select className={`${inputClass} mt-2`} value={tour.status} onChange={(e) => setField('status', e.target.value as TourEvent['status'])}><option value="upcoming">Open for booking</option><option value="ongoing">In progress</option><option value="completed">Closed</option></select></label><button disabled={saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#005080] px-5 font-semibold text-white disabled:opacity-50">{saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save tour settings</button></section>
-    </form> : <div className="space-y-4">{receipts.length === 0 ? <p className="rounded-2xl border border-[#005080]/15 bg-white p-8 text-center text-[#12364B]/70">No Wave receipt submissions yet.</p> : receipts.map((receipt) => <article key={receipt._id} className="grid gap-5 rounded-2xl border border-[#005080]/15 bg-white p-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,360px)] sm:p-6"><div><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-[#005080]/60">Nationwide Tour</p><h2 className="mt-1 text-xl font-semibold text-[#005080]">{receipt.buyerName}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${receipt.waveReceiptStatus === 'pending' ? 'bg-amber-100 text-amber-900' : receipt.waveReceiptStatus === 'approved' ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{receipt.waveReceiptStatus}</span></div><dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-[#12364B]/55">Matric number</dt><dd className="font-medium text-[#12364B]">{receipt.matricNumber}</dd></div><div><dt className="text-[#12364B]/55">Phone</dt><dd className="font-medium text-[#12364B]">{receipt.phone}</dd></div><div><dt className="text-[#12364B]/55">Email</dt><dd className="break-all font-medium text-[#12364B]">{receipt.buyerEmail}</dd></div><div><dt className="text-[#12364B]/55">Amount</dt><dd className="font-medium text-[#12364B]">D{receipt.amount}</dd></div><div><dt className="text-[#12364B]/55">Submitted</dt><dd className="font-medium text-[#12364B]">{new Date(receipt.createdAt).toLocaleString()}</dd></div></dl>{receipt.waveReceiptStatus === 'pending' && <div className="mt-6 flex flex-wrap gap-3"><button disabled={!!busyId} onClick={() => void review(receipt._id, true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#005080] px-5 text-sm font-semibold text-white disabled:opacity-50">{busyId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Approve and email ticket</button><button disabled={!!busyId} onClick={() => void review(receipt._id, false)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-red-200 px-5 text-sm font-semibold text-red-800 disabled:opacity-50"><X className="h-4 w-4" />Reject</button></div>}</div><div className="relative flex min-h-56 items-center justify-center overflow-hidden rounded-xl bg-[#F2F7FA]">{receipt.previewUrl ? <a href={receipt.previewUrl} target="_blank" rel="noreferrer" className="group relative block h-full min-h-56 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005080]"><img src={receipt.previewUrl} alt={`Wave payment receipt submitted by ${receipt.buyerName}`} className="h-full max-h-[420px] min-h-56 w-full object-contain" /><span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#005080] shadow">Open image <ExternalLink className="h-3.5 w-3.5" /></span></a> : <button type="button" disabled={loadingReceiptId === receipt._id} onClick={() => void loadReceiptImage(receipt._id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#005080] shadow-sm disabled:opacity-60">{loadingReceiptId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}{loadingReceiptId === receipt._id ? 'Loading receipt…' : 'View receipt'}</button>}</div></article>)}</div>}
+    </form> : tab === 'attendees' ? <PaidAttendeesPanel attendees={attendees} filteredAttendees={filteredAttendees} search={attendeeSearch} onSearchChange={setAttendeeSearch} loading={attendeesLoading} error={attendeesError} /> : <div className="space-y-4">{receipts.length === 0 ? <p className="rounded-2xl border border-[#005080]/15 bg-white p-8 text-center text-[#12364B]/70">No Nationwide Tour Wave receipt submissions yet.</p> : receipts.map((receipt) => <article key={receipt._id} className="grid gap-5 rounded-2xl border border-[#005080]/15 bg-white p-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,360px)] sm:p-6"><div><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-[#005080]/60">Nationwide Tour</p><h2 className="mt-1 text-xl font-semibold text-[#005080]">{receipt.buyerName}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${receipt.waveReceiptStatus === 'pending' ? 'bg-amber-100 text-amber-900' : receipt.waveReceiptStatus === 'approved' ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{receipt.waveReceiptStatus}</span></div><dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-[#12364B]/55">Matric number</dt><dd className="font-medium text-[#12364B]">{receipt.matricNumber}</dd></div><div><dt className="text-[#12364B]/55">Phone</dt><dd className="font-medium text-[#12364B]">{receipt.phone}</dd></div><div><dt className="text-[#12364B]/55">Email</dt><dd className="break-all font-medium text-[#12364B]">{receipt.buyerEmail}</dd></div><div><dt className="text-[#12364B]/55">Amount</dt><dd className="font-medium text-[#12364B]">D{receipt.amount}</dd></div><div><dt className="text-[#12364B]/55">Submitted</dt><dd className="font-medium text-[#12364B]">{new Date(receipt.createdAt).toLocaleString()}</dd></div></dl>{receipt.waveReceiptStatus === 'pending' && <div className="mt-6 flex flex-wrap gap-3"><button disabled={!!busyId} onClick={() => void review(receipt._id, true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#005080] px-5 text-sm font-semibold text-white disabled:opacity-50">{busyId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Approve and email ticket</button><button disabled={!!busyId} onClick={() => void review(receipt._id, false)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-red-200 px-5 text-sm font-semibold text-red-800 disabled:opacity-50"><X className="h-4 w-4" />Reject</button></div>}</div><div className="relative flex min-h-56 items-center justify-center overflow-hidden rounded-xl bg-[#F2F7FA]">{receipt.previewUrl ? <a href={receipt.previewUrl} target="_blank" rel="noreferrer" className="group relative block h-full min-h-56 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005080]"><img src={receipt.previewUrl} alt={`Wave payment receipt submitted by ${receipt.buyerName}`} className="h-full max-h-[420px] min-h-56 w-full object-contain" /><span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#005080] shadow">Open image <ExternalLink className="h-3.5 w-3.5" /></span></a> : <button type="button" disabled={loadingReceiptId === receipt._id} onClick={() => void loadReceiptImage(receipt._id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#005080] shadow-sm disabled:opacity-60">{loadingReceiptId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}{loadingReceiptId === receipt._id ? 'Loading receipt…' : 'View receipt'}</button>}</div></article>)}</div>}
   </DashboardLayout>;
 };
 
