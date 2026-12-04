@@ -24,9 +24,8 @@ const NationwideTourPage = () => {
   const [file, setFile] = useState<File | null>(null);
 
   useEffect(() => {
-    axios.get(`${BASE_URL}/events/upcoming?page=1&limit=100`).then(({ data }) => {
-      const found = (data.data as TourEvent[]).find((item) => /nationwide\s+tour/i.test(item.title));
-      setEvent(found || null);
+    axios.get(`${BASE_URL}/events/nationwide-tour/public`).then(({ data }) => {
+      setEvent(data.data || null);
     }).catch(() => toast.error('Could not load tour details')).finally(() => setLoading(false));
   }, []);
 
