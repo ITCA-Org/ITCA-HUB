@@ -16,6 +16,7 @@ import {
   QrCode,
   ScrollText,
   HeartHandshake,
+  BadgeDollarSign,
 } from 'lucide-react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
@@ -56,6 +57,11 @@ const adminNavItems: NavItem[] = [
     name: 'Ticket Scanner',
     href: '/admin/ticket-scanner',
     icon: <ScanLine className="h-5 w-5" />,
+  },
+  {
+    name: 'Wave Tour Receipts',
+    href: '/admin/wave-tour-receipts',
+    icon: <BadgeDollarSign className="h-5 w-5" />,
   },
   {
     name: 'Semester Dues',

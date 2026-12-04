@@ -11,6 +11,7 @@ const links = [
   { label: 'Home', href: '/' },
   { label: 'Resources', href: '/resources' },
   { label: 'Events', href: '/events' },
+  { label: 'Nationwide Tour', href: '/nationwide-tour' },
   { label: 'Shop', href: '/shop' },
   { label: 'Donate', href: '/donate' },
   { label: 'Pay dues', href: '/fees' },

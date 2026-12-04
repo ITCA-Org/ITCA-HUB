@@ -6,7 +6,27 @@ export interface TicketOrderSummary {
   tierType: 'standard' | 'premium';
   buyerName: string;
   buyerEmail: string;
+  paymentMethod?: 'modempay' | 'wave';
+  matricNumber?: string;
+  phone?: string;
+  waveReceiptUrl?: string;
+  waveReceiptStatus?: 'not_applicable' | 'pending' | 'approved' | 'rejected';
   createdAt: string;
+}
+
+export interface WaveReceiptSubmission {
+  eventId: string;
+  tierType: 'standard' | 'premium';
+  buyerName: string;
+  buyerEmail: string;
+  matricNumber: string;
+  phone: string;
+  amount: number;
+  currency: string;
+  waveReceiptUrl: string;
+  waveReceiptStatus: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  eventIdDetails?: { title: string; date: string; location: string };
 }
 
 export interface TicketProps {
