@@ -12,7 +12,7 @@ const FeesPage = () => {
     >
       <PageHeading
         title="Pay ITCA dues"
-        description="Pay D50 for a semester or check your outstanding balance."
+        description="Pay dues or check what remains on your account."
       />
       <FeesSection />
     </LandingLayout>

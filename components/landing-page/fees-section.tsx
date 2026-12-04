@@ -64,15 +64,15 @@ const FeesSection = () => {
   return (
     <>
       <section id="why-fees" className="bg-white itca-white-surface">
-        <div className="mx-auto max-w-[1400px] px-5 pb-12 pt-6 sm:px-10 sm:pb-16 sm:pt-8 lg:px-16">
-          <div className="mb-4 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end lg:gap-10">
+        <div className="mx-auto grid max-w-[1400px] gap-7 px-5 pb-10 pt-6 sm:px-10 sm:pb-12 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end lg:gap-12 lg:px-16">
+          <div>
             <Reveal>
-              <h2 className="text-2xl font-semibold text-[#005080]">Make a payment</h2>
+              <h2 className="text-2xl font-semibold text-[#005080] sm:text-3xl">Make a payment</h2>
             </Reveal>
             <Reveal delay={0.12}>
-              <p className="landing-mono text-sm leading-relaxed text-[#005080]/75">
-                Pay D50 for a semester or {formatFeeAmount(FEE_TOTAL_REQUIRED)} in full. Check your
-                balance below if you have paid before.
+              <p className="mt-2 max-w-2xl text-base leading-7 text-[#005080]/80">
+                Pay D50 for one semester or {formatFeeAmount(FEE_TOTAL_REQUIRED)} in full. Already
+                paid? Check your balance below.
               </p>
             </Reveal>
           </div>
@@ -81,14 +81,14 @@ const FeesSection = () => {
             <button
               type="button"
               onClick={() => setOpen(true)}
-              className="mt-2 rounded-full bg-[#005080] itca-blue-surface px-7 py-3.5 text-sm font-semibold text-[var(--itca-accent-ink)] transition hover:brightness-110 sm:text-base"
+              className="inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#005080] itca-blue-surface px-7 py-3 text-sm font-semibold text-[var(--itca-accent-ink)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005080] sm:w-auto sm:text-base"
             >
-              Pay ITCA dues →
+              Pay ITCA dues
             </button>
           </div>
         </div>
 
-        <FeesStatusCheck compact />
+        <FeesStatusCheck />
         <div className="relative">
           {steps.map((step, index) => (
             <article
