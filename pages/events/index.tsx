@@ -26,13 +26,6 @@ const EventsPage = ({ initialEvents }: EventsPageProps) => {
         title="ITCA events"
         description="Find upcoming workshops, sports and campus activities. Open an event for details and tickets."
       />
-      <section className="bg-white itca-white-surface px-5 pb-3 sm:px-10 lg:px-16">
-        <div className="mx-auto max-w-[1400px]">
-          <Link href="/nationwide-tour" className="inline-flex min-h-11 items-center rounded-full bg-[#005080] px-5 text-sm font-semibold text-white hover:bg-[#003B5E]">
-            Nationwide Tour tickets <span aria-hidden="true" className="ml-2">→</span>
-          </Link>
-        </div>
-      </section>
       <div id="upcoming">
         <EventsSection initialEvents={initialEvents} compact />
       </div>
