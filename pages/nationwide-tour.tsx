@@ -11,6 +11,37 @@ type PaymentMethod = 'online' | 'wave';
 
 const MAX_LOAD_ATTEMPTS = 6;
 
+// Mirrors the loaded layout (banner, title/price, payment options) so nothing jumps when data arrives.
+const TourSkeleton = () => (
+  <div role="status" aria-live="polite" aria-label="Loading tour details" className="animate-pulse">
+    <span className="sr-only">Loading tour details…</span>
+    <div className="h-48 w-full bg-[#E7F1F7] sm:h-[400px]" />
+    <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-8">
+      <div>
+        <div className="h-7 w-3/4 rounded bg-[#E7F1F7] sm:h-10" />
+        <div className="mt-3 h-4 w-1/2 rounded bg-[#E7F1F7]" />
+      </div>
+      <div className="h-8 w-28 rounded bg-[#E7F1F7]" />
+    </div>
+    <div className="mt-6 sm:mt-8">
+      <div className="h-4 w-20 rounded bg-[#E7F1F7]" />
+      <div className="mt-2 h-6 w-64 max-w-full rounded bg-[#E7F1F7] sm:h-7" />
+      <div className="mt-2 h-4 w-56 max-w-full rounded bg-[#E7F1F7]" />
+      <div className="mt-5 divide-y divide-[#005080]/10">
+        {[0, 1].map((row) => (
+          <div key={row} className="flex min-h-24 items-center gap-4 py-5">
+            <div className="h-6 w-6 shrink-0 rounded bg-[#E7F1F7]" />
+            <div className="flex-1">
+              <div className="h-4 w-32 rounded bg-[#E7F1F7]" />
+              <div className="mt-2 h-3 w-48 max-w-full rounded bg-[#E7F1F7]" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
 const NationwideTourPage = () => {
   const [event, setEvent] = useState<TourEvent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -114,7 +145,7 @@ const NationwideTourPage = () => {
   return <LandingLayout path="/nationwide-tour" title="ITCA Nationwide Tour | ITCA Hub" description="Book your ITCA Nationwide Tour ticket online or submit your Wave payment receipt for confirmation." showNewsletter={false} showFloatingCta={paymentMethod === null}>
     <div className="bg-white px-5 pb-16 pt-28 text-[#12364B] sm:px-10 sm:pt-32 lg:px-16">
       <div className="mx-auto max-w-5xl">
-        {loading ? <div className="flex min-h-64 flex-col items-center justify-center gap-4"><h1 className="text-2xl font-semibold text-[#005080]">ITCA Nationwide Tour</h1><LoaderCircle aria-label="Loading tour details" className="h-8 w-8 animate-spin text-[#005080]" /><p className="text-sm text-[#12364B]/60">Loading tour details…</p></div> : loadFailed ? <section className="py-20 text-center"><h1 className="text-xl font-semibold text-[#005080]">We couldn&apos;t load the tour details</h1><p className="mt-2 text-sm text-[#12364B]/70">Please check your connection and try again.</p><button type="button" onClick={() => setLoadAttempt((n) => n + 1)} className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[#005080] px-6 text-sm font-semibold text-white">Try again</button></section> : !event || !tier ? <section className="py-20 text-center"><h1 className="text-xl font-semibold text-[#005080]">Ticket sales are not open yet</h1><p className="mt-2 text-sm text-[#12364B]/70">Please check back when Nationwide Tour tickets are available.</p></section> : <>
+        {loading ? <TourSkeleton /> : loadFailed ? <section className="py-20 text-center"><h1 className="text-xl font-semibold text-[#005080]">We couldn&apos;t load the tour details</h1><p className="mt-2 text-sm text-[#12364B]/70">Please check your connection and try again.</p><button type="button" onClick={() => setLoadAttempt((n) => n + 1)} className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-[#005080] px-6 text-sm font-semibold text-white">Try again</button></section> : !event || !tier ? <section className="py-20 text-center"><h1 className="text-xl font-semibold text-[#005080]">Ticket sales are not open yet</h1><p className="mt-2 text-sm text-[#12364B]/70">Please check back when Nationwide Tour tickets are available.</p></section> : <>
           {paymentMethod === null ? <>
             <section>
               {event.imageUrl && <img src={event.imageUrl} alt={event.title} className="h-48 w-full object-cover sm:h-[400px]" />}
