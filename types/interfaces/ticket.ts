@@ -41,7 +41,7 @@ export interface TicketProps {
   holderEmail: string;
   status: 'active' | 'used' | 'cancelled';
   isCheckedIn?: boolean;
-  pdfUrl?: string;
+  imageUrl?: string;
   usedAt?: string;
   createdAt: string;
 }
