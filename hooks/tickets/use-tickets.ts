@@ -48,3 +48,7 @@ export async function verifyTicket(
 export function getTicketDownloadUrl(ticketId: string, accessToken: string): string {
   return `${BASE_URL}/tickets/${ticketId}/download?token=${accessToken}`;
 }
+
+export function getTicketImageUrl(ticketId: string, accessToken: string): string {
+  return `${BASE_URL}/tickets/${ticketId}/view?token=${accessToken}`;
+}

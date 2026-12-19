@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { Check, ExternalLink, LoaderCircle, RefreshCw, Save, Search, Settings2, TicketCheck, Trash2, UsersRound, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,6 +24,9 @@ type Attendee = {
   amount: number; paymentMethod: 'modempay' | 'wave'; ticketNumber?: string; ticketIssuedAt?: string;
   ticketStatus?: 'active' | 'used'; checkedIn: boolean; createdAt: string;
 };
+type DeleteConfirmation =
+  | { kind: 'attendee'; id: string; name: string }
+  | { kind: 'receipt'; id: string; name: string; waveReceiptStatus: Receipt['waveReceiptStatus'] };
 
 const inputClass = 'min-h-11 w-full rounded-lg border border-[#005080]/20 bg-white px-3 text-sm text-[#12364B] outline-none focus:border-[#005080] focus:ring-2 focus:ring-[#005080]/15';
 const emptyTour: TourEvent = { title: 'ITCA Nationwide Tour', description: '', date: '', time: '', location: '', capacity: 100, status: 'upcoming', ticketingEnabled: true, ticketTiers: [{ type: 'standard', enabled: true, label: 'Nationwide Tour Ticket', price: 0, quantityLimit: null }] };
@@ -120,8 +123,22 @@ const NationwideTourAdminPage = ({ userData }: { userData: UserAuth }) => {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [deletingId, setDeletingId] = useState('');
+  const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmation | null>(null);
   const [loadingReceiptId, setLoadingReceiptId] = useState('');
   const [tab, setTab] = useState<'settings' | 'attendees' | 'receipts'>('settings');
+  const confirmationDialogRef = useRef<HTMLDialogElement>(null);
+  const cancelConfirmationRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const dialog = confirmationDialogRef.current;
+    if (!dialog) return;
+    if (deleteConfirmation && !dialog.open) {
+      dialog.showModal();
+      cancelConfirmationRef.current?.focus();
+    } else if (!deleteConfirmation && dialog.open) {
+      dialog.close();
+    }
+  }, [deleteConfirmation]);
 
   const loadTour = useCallback(async () => {
     const { data } = await axios.get(`${BASE_URL}/events/nationwide-tour`, { headers: { Authorization: `Bearer ${userData.token}` } });
@@ -221,40 +238,37 @@ const NationwideTourAdminPage = ({ userData }: { userData: UserAuth }) => {
     finally { setBusyId(''); }
   };
 
-  const removePaidAttendee = async (attendee: Attendee) => {
-    const confirmed = window.confirm(
-      `Remove ${attendee.buyerName} from paid attendees? Their ticket will be cancelled and the order hidden from tour sales. This does not issue a refund.`
-    );
-    if (!confirmed) return;
+  const confirmDelete = async () => {
+    const confirmation = deleteConfirmation;
+    if (!confirmation || deletingId) return;
 
-    setDeletingId(attendee._id);
+    setDeletingId(confirmation.id);
     try {
-      await axios.delete(`${BASE_URL}/tickets/admin/attendees/${attendee._id}`, {
-        headers: { Authorization: `Bearer ${userData.token}` },
-      });
-      toast.success('Paid attendee removed and ticket cancelled');
-      if (tour._id) await loadAttendees(tour._id);
+      if (confirmation.kind === 'attendee') {
+        await axios.delete(`${BASE_URL}/tickets/admin/attendees/${confirmation.id}`, {
+          headers: { Authorization: `Bearer ${userData.token}` },
+        });
+        toast.success('Paid attendee removed and ticket cancelled');
+        confirmationDialogRef.current?.close();
+        if (tour._id) {
+          try { await loadAttendees(tour._id); }
+          catch { toast.error('Attendee removed, but the list could not be refreshed'); }
+        }
+      } else {
+        await axios.delete(`${BASE_URL}/tickets/admin/wave-receipts/${confirmation.id}`, {
+          headers: { Authorization: `Bearer ${userData.token}` },
+        });
+        toast.success('Wave receipt removed');
+        confirmationDialogRef.current?.close();
+        try { await loadReceipts(tour._id); }
+        catch { toast.error('Receipt removed, but the list could not be refreshed'); }
+      }
     } catch (error) {
-      toast.error('Could not remove paid attendee', { description: axios.isAxiosError(error) ? error.response?.data?.message || error.message : 'Please retry.' });
-    } finally { setDeletingId(''); }
-  };
-
-  const removeWaveReceipt = async (receipt: Receipt) => {
-    const paidNote = receipt.waveReceiptStatus === 'approved'
-      ? ' The paid attendee and ticket will remain in the attendees list.'
-      : ' The unapproved submission will be closed.';
-    if (!window.confirm(`Remove the Wave receipt submitted by ${receipt.buyerName}?${paidNote}`)) return;
-
-    setDeletingId(receipt._id);
-    try {
-      await axios.delete(`${BASE_URL}/tickets/admin/wave-receipts/${receipt._id}`, {
-        headers: { Authorization: `Bearer ${userData.token}` },
-      });
-      toast.success('Wave receipt removed');
-      await loadReceipts(tour._id);
-    } catch (error) {
-      toast.error('Could not remove Wave receipt', { description: axios.isAxiosError(error) ? error.response?.data?.message || error.message : 'Please retry.' });
-    } finally { setDeletingId(''); }
+      const action = confirmation.kind === 'attendee' ? 'remove paid attendee' : 'remove Wave receipt';
+      toast.error(`Could not ${action}`, { description: axios.isAxiosError(error) ? error.response?.data?.message || error.message : 'Please retry.' });
+    } finally {
+      setDeletingId('');
+    }
   };
 
   const setField = <K extends keyof TourEvent>(field: K, value: TourEvent[K]) => setTour((current) => ({ ...current, [field]: value }));
@@ -280,7 +294,69 @@ const NationwideTourAdminPage = ({ userData }: { userData: UserAuth }) => {
         {tour.imageUrl && <img src={tour.imageUrl} alt="Current Nationwide Tour banner" className="max-h-60 w-full rounded-xl bg-[#F2F7FA] object-cover" />}
       </section>
       <section className="h-fit space-y-5 rounded-2xl border border-[#005080]/15 bg-white p-5 sm:p-7"><div><h2 className="text-xl font-semibold text-[#005080]">Ticket sales</h2><p className="mt-1 text-sm text-[#12364B]/60">ModemPay and Wave use the same ticket price.</p></div><label className="block text-sm font-semibold text-[#12364B]">Ticket label<input className={`${inputClass} mt-2`} required value={tour.ticketTiers[0]?.label || ''} onChange={(e) => updateTier('label', e.target.value)} /></label><label className="block text-sm font-semibold text-[#12364B]">Price (GMD)<input className={`${inputClass} mt-2`} required min="1" step="1" type="number" value={tour.ticketTiers[0]?.price || ''} onChange={(e) => updateTier('price', e.target.value)} /></label><label className="block text-sm font-semibold text-[#12364B]">Capacity<input className={`${inputClass} mt-2`} required min="1" max="10000" type="number" value={tour.capacity} onChange={(e) => setField('capacity', Number(e.target.value))} /></label><label className="block text-sm font-semibold text-[#12364B]">Sales status<select className={`${inputClass} mt-2`} value={tour.status} onChange={(e) => setField('status', e.target.value as TourEvent['status'])}><option value="upcoming">Open for booking</option><option value="ongoing">In progress</option><option value="completed">Closed</option></select></label><button disabled={saving} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#005080] px-5 font-semibold text-white disabled:opacity-50">{saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}Save tour settings</button></section>
-    </form> : tab === 'attendees' ? <PaidAttendeesPanel attendees={attendees} filteredAttendees={filteredAttendees} search={attendeeSearch} onSearchChange={setAttendeeSearch} loading={attendeesLoading} error={attendeesError} deletingId={deletingId} onDelete={(attendee) => void removePaidAttendee(attendee)} /> : <div className="space-y-4">{receipts.length === 0 ? <p className="rounded-2xl border border-[#005080]/15 bg-white p-8 text-center text-[#12364B]/70">No Nationwide Tour Wave receipt submissions yet.</p> : receipts.map((receipt) => <article key={receipt._id} className="grid gap-5 rounded-2xl border border-[#005080]/15 bg-white p-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,360px)] sm:p-6"><div><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-[#005080]/60">Nationwide Tour</p><h2 className="mt-1 text-xl font-semibold text-[#005080]">{receipt.buyerName}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${receipt.waveReceiptStatus === 'pending' ? 'bg-amber-100 text-amber-900' : receipt.waveReceiptStatus === 'approved' ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{receipt.waveReceiptStatus}</span></div><dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-[#12364B]/55">Matric number</dt><dd className="font-medium text-[#12364B]">{receipt.matricNumber}</dd></div><div><dt className="text-[#12364B]/55">Phone</dt><dd className="font-medium text-[#12364B]">{receipt.phone}</dd></div><div><dt className="text-[#12364B]/55">Email</dt><dd className="break-all font-medium text-[#12364B]">{receipt.buyerEmail}</dd></div><div><dt className="text-[#12364B]/55">Amount</dt><dd className="font-medium text-[#12364B]">D{receipt.amount}</dd></div><div><dt className="text-[#12364B]/55">Submitted</dt><dd className="font-medium text-[#12364B]">{new Date(receipt.createdAt).toLocaleString()}</dd></div></dl>{receipt.waveReceiptStatus === 'pending' && <div className="mt-6 flex flex-wrap gap-3"><button disabled={!!busyId} onClick={() => void review(receipt._id, true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#005080] px-5 text-sm font-semibold text-white disabled:opacity-50">{busyId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Approve and email ticket</button><button disabled={!!busyId} onClick={() => void review(receipt._id, false)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-red-200 px-5 text-sm font-semibold text-red-800 disabled:opacity-50"><X className="h-4 w-4" />Reject</button></div>}<button type="button" disabled={!!deletingId} onClick={() => void removeWaveReceipt(receipt)} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full border border-red-200 px-5 text-sm font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50">{deletingId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}Delete receipt</button></div><div className="relative flex min-h-56 items-center justify-center overflow-hidden rounded-xl bg-[#F2F7FA]">{receipt.previewUrl ? <a href={receipt.previewUrl} target="_blank" rel="noreferrer" className="group relative block h-full min-h-56 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005080]"><img src={receipt.previewUrl} alt={`Wave payment receipt submitted by ${receipt.buyerName}`} className="h-full max-h-[420px] min-h-56 w-full object-contain" /><span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#005080] shadow">Open image <ExternalLink className="h-3.5 w-3.5" /></span></a> : <button type="button" disabled={loadingReceiptId === receipt._id} onClick={() => void loadReceiptImage(receipt._id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#005080] shadow-sm disabled:opacity-60">{loadingReceiptId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}{loadingReceiptId === receipt._id ? 'Loading receipt…' : 'View receipt'}</button>}</div></article>)}</div>}
+    </form> : tab === 'attendees' ? <PaidAttendeesPanel attendees={attendees} filteredAttendees={filteredAttendees} search={attendeeSearch} onSearchChange={setAttendeeSearch} loading={attendeesLoading} error={attendeesError} deletingId={deletingId} onDelete={(attendee) => setDeleteConfirmation({ kind: 'attendee', id: attendee._id, name: attendee.buyerName })} /> : <div className="space-y-4">{receipts.length === 0 ? <p className="rounded-2xl border border-[#005080]/15 bg-white p-8 text-center text-[#12364B]/70">No Nationwide Tour Wave receipt submissions yet.</p> : receipts.map((receipt) => <article key={receipt._id} className="grid gap-5 rounded-2xl border border-[#005080]/15 bg-white p-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,360px)] sm:p-6"><div><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-[#005080]/60">Nationwide Tour</p><h2 className="mt-1 text-xl font-semibold text-[#005080]">{receipt.buyerName}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-semibold ${receipt.waveReceiptStatus === 'pending' ? 'bg-amber-100 text-amber-900' : receipt.waveReceiptStatus === 'approved' ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{receipt.waveReceiptStatus}</span></div><dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-[#12364B]/55">Matric number</dt><dd className="font-medium text-[#12364B]">{receipt.matricNumber}</dd></div><div><dt className="text-[#12364B]/55">Phone</dt><dd className="font-medium text-[#12364B]">{receipt.phone}</dd></div><div><dt className="text-[#12364B]/55">Email</dt><dd className="break-all font-medium text-[#12364B]">{receipt.buyerEmail}</dd></div><div><dt className="text-[#12364B]/55">Amount</dt><dd className="font-medium text-[#12364B]">D{receipt.amount}</dd></div><div><dt className="text-[#12364B]/55">Submitted</dt><dd className="font-medium text-[#12364B]">{new Date(receipt.createdAt).toLocaleString()}</dd></div></dl>{receipt.waveReceiptStatus === 'pending' && <div className="mt-6 flex flex-wrap gap-3"><button disabled={!!busyId || !!deletingId} onClick={() => void review(receipt._id, true)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#005080] px-5 text-sm font-semibold text-white disabled:opacity-50">{busyId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}Approve and email ticket</button><button disabled={!!busyId || !!deletingId} onClick={() => void review(receipt._id, false)} className="inline-flex min-h-11 items-center gap-2 rounded-full border border-red-200 px-5 text-sm font-semibold text-red-800 disabled:opacity-50"><X className="h-4 w-4" />Reject</button></div>}<button type="button" disabled={!!deletingId || !!busyId} onClick={() => setDeleteConfirmation({ kind: 'receipt', id: receipt._id, name: receipt.buyerName, waveReceiptStatus: receipt.waveReceiptStatus })} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full border border-red-200 px-5 text-sm font-semibold text-red-800 hover:bg-red-50 disabled:opacity-50">{deletingId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}Delete receipt</button></div><div className="relative flex min-h-56 items-center justify-center overflow-hidden rounded-xl bg-[#F2F7FA]">{receipt.previewUrl ? <a href={receipt.previewUrl} target="_blank" rel="noreferrer" className="group relative block h-full min-h-56 w-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#005080]"><img src={receipt.previewUrl} alt={`Wave payment receipt submitted by ${receipt.buyerName}`} className="h-full max-h-[420px] min-h-56 w-full object-contain" /><span className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-semibold text-[#005080] shadow">Open image <ExternalLink className="h-3.5 w-3.5" /></span></a> : <button type="button" disabled={loadingReceiptId === receipt._id} onClick={() => void loadReceiptImage(receipt._id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-[#005080] shadow-sm disabled:opacity-60">{loadingReceiptId === receipt._id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}{loadingReceiptId === receipt._id ? 'Loading receipt…' : 'View receipt'}</button>}</div></article>)}</div>}
+    <dialog
+      ref={confirmationDialogRef}
+      aria-labelledby="tour-delete-dialog-title"
+      aria-describedby="tour-delete-dialog-description"
+      onClose={() => setDeleteConfirmation(null)}
+      onCancel={(event) => { if (deletingId) event.preventDefault(); }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !deletingId) confirmationDialogRef.current?.close();
+      }}
+      className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border-0 bg-white p-0 text-[#12364B] shadow-2xl backdrop:bg-slate-950/55"
+    >
+      <div className="p-6 sm:p-7">
+        <div className="flex items-start gap-4">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
+            <Trash2 aria-hidden="true" className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="tour-delete-dialog-title" className="text-lg font-semibold text-[#12364B]">
+              {deleteConfirmation?.kind === 'attendee' ? 'Remove paid attendee?' : 'Delete Wave receipt?'}
+            </h2>
+            <p id="tour-delete-dialog-description" className="mt-2 text-sm leading-6 text-[#12364B]/75">
+              {deleteConfirmation?.kind === 'attendee'
+                ? `Remove ${deleteConfirmation.name} from paid attendees? Their ticket will be cancelled and the order hidden from tour sales. This does not refund the payment.`
+                : deleteConfirmation?.waveReceiptStatus === 'approved'
+                  ? `Delete the Wave receipt submitted by ${deleteConfirmation.name}? The paid attendee and ticket will remain.`
+                  : deleteConfirmation
+                    ? `Delete the Wave receipt submitted by ${deleteConfirmation.name}? The unapproved submission will be closed.`
+                    : 'Choose whether to remove this Nationwide Tour record.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close confirmation dialog"
+            disabled={!!deletingId}
+            onClick={() => confirmationDialogRef.current?.close()}
+            className="-mr-2 -mt-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#12364B]/60 hover:bg-[#F2F7FA] hover:text-[#12364B] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005080] disabled:opacity-50"
+          >
+            <X aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button
+            ref={cancelConfirmationRef}
+            type="button"
+            disabled={!!deletingId}
+            onClick={() => confirmationDialogRef.current?.close()}
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#005080]/20 px-5 text-sm font-semibold text-[#005080] hover:bg-[#F2F7FA] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005080] disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={!deleteConfirmation || !!deletingId || !!busyId}
+            onClick={() => void confirmDelete()}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-red-700 px-5 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:opacity-50"
+          >
+            {deletingId ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Trash2 aria-hidden="true" className="h-4 w-4" />}
+            {deletingId ? 'Removing…' : deleteConfirmation?.kind === 'attendee' ? 'Remove attendee' : 'Delete receipt'}
+          </button>
+        </div>
+      </div>
+    </dialog>
   </DashboardLayout>;
 };
 

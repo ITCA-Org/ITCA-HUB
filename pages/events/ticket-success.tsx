@@ -3,7 +3,7 @@ import { useRouter } from 'next/router';
 import Link from 'next/link';
 import Head from 'next/head';
 import { Loader, XCircle, RefreshCw } from 'lucide-react';
-import { getTicketOrder, getTicketDownloadUrl } from '@/hooks/tickets/use-tickets';
+import { getTicketOrder, getTicketDownloadUrl, getTicketImageUrl } from '@/hooks/tickets/use-tickets';
 import { EventTicketCard } from '@/components/tickets/event-ticket-card';
 import {
   TicketFlowShell,
@@ -172,6 +172,7 @@ const TicketSuccessPage = () => {
               <EventTicketCard
                 ticket={ticket}
                 event={event}
+                ticketImageUrl={ticket.imageUrl || getTicketImageUrl(ticket._id, token as string)}
                 downloadUrl={getTicketDownloadUrl(ticket._id, token as string)}
               />
             </div>
