@@ -133,6 +133,9 @@ const FeedbackModal = ({ open, onClose }: FeedbackModalProps) => {
                     placeholder="Your full name..."
                     className={fieldClass}
                   />
+                  <p className="mt-1.5 text-xs text-[#005080]/55">
+                    Optional — leave it blank to send feedback without your name.
+                  </p>
                 </div>
 
                 <div>
