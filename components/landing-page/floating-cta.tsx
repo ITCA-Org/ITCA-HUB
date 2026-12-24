@@ -1,7 +1,8 @@
 'use client';
 
 import usePublicReducedMotion from '@/hooks/use-public-reduced-motion';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/router';
 import { motion } from 'framer-motion';
 import FeedbackModal from './feedback-modal';
 import { easeOut } from './reveal';
@@ -9,6 +10,25 @@ import { easeOut } from './reveal';
 const FloatingCta = () => {
   const [open, setOpen] = useState(false);
   const reduce = usePublicReducedMotion();
+  const router = useRouter();
+  const openedByLink = router.query.feedback !== undefined;
+
+  // Lets a link open the panel: /feedback redirects to /?feedback=1.
+  useEffect(() => {
+    if (openedByLink) setOpen(true);
+  }, [openedByLink]);
+
+  const handleClose = useCallback(() => {
+    setOpen(false);
+    if (!openedByLink) return;
+    // Drop the parameter so refreshing the page does not reopen the panel.
+    const query = { ...router.query };
+    delete query.feedback;
+    void router.replace({ pathname: router.pathname, query }, undefined, {
+      shallow: true,
+      scroll: false,
+    });
+  }, [openedByLink, router]);
 
   return (
     <>
@@ -37,7 +57,7 @@ const FloatingCta = () => {
         </span>
       </motion.button>
 
-      <FeedbackModal open={open} onClose={() => setOpen(false)} />
+      <FeedbackModal open={open} onClose={handleClose} />
     </>
   );
 };
