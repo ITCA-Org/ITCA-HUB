@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    // Shareable link that opens the feedback panel on the home page.
+    return [{ source: '/feedback', destination: '/?feedback=1', permanent: false }];
+  },
   async rewrites() {
     if (process.env.NODE_ENV !== 'development') return [];
     const apiUrl = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api').replace(/\/$/, '');
